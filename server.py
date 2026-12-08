@@ -1,6 +1,6 @@
 # =============================================================================
 #  Yahoo Finance Storico - server MCP per il progetto "Trading eToro"
-#  Versione 1.7.70 - SOLA LETTURA
+#  Versione 1.7.71 - SOLA LETTURA
 #  25/10/2026: cache prezzi persistente e preraccolta tecnica tramite /warm.
 #  Sprint2: shortlist globale asincrona, protocollo adattivo e master r8.
 #  18/10/2026: policy condivisa e manifest reale di codice/mappe/dipendenze.
@@ -82,7 +82,7 @@ def _ensure_archive_probe():
 # -----------------------------------------------------------------------------
 # Parametri
 # -----------------------------------------------------------------------------
-VERSION = "1.7.70"
+VERSION = "1.7.71"
 RUNTIME_MANIFEST = build_runtime_manifest()
 PRICE_CACHE_COMPAT = hashlib.sha256(json.dumps(dict(schema=1,maps=RUNTIME_MANIFEST["maps_sha256"],policy=RUNTIME_MANIFEST["policy_files"]),sort_keys=True).encode()).hexdigest()
 RISK_ENGINE_VERSION = "server-risk 1.1.0"
@@ -130,7 +130,7 @@ SHORT_PERIOD_DAYS = {"1d": 4, "5d": 8, "1mo": 32, "3mo": 93, "6mo": 184, "1y": 3
 from universe import (
     UNIVERSE_VERSION, PORTFOLIO_WATCH, UNIVERSE_US, UNIVERSE_EU,
     LEVEL_A_STATUS, LEVEL_A_TARGET_MIN, LEVEL_A_TARGET_MAX,
-    filtered_level_a, universe_stats, EXCLUDED_SYMBOLS,
+    filtered_level_a, universe_stats, EXCLUDED_SYMBOLS, US_LISTING_CHANGES,
 )
 
 
@@ -2924,7 +2924,7 @@ def _warm_list():
     with _EXTRA_LOCK:
         extra = sorted(_EXTRA)
     seq = PORTFOLIO_WATCH + list(BENCHMARKS.values()) + FX_PAIRS + extra + filtered_level_a("EU") + filtered_level_a("US")
-    return list(dict.fromkeys(seq))
+    return [ticker for ticker in dict.fromkeys(seq) if ticker not in US_LISTING_CHANGES]
 
 
 def _rss_mb():
