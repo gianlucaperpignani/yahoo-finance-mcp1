@@ -56,6 +56,37 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(sources.entry(*args)['quotes']['AAA']['ask'],100.2)
         ids=[k['request_id'] for p,k in broker.calls if p.endswith('/costs')]
         self.assertEqual(len(set(ids)),2)
+    def test_moog_class_a_uses_explicit_broker_alias_and_keeps_source_keys(self):
+        class AliasBroker(Broker):
+            instrument_id=9620
+            def read(self,path,**kw):
+                result=super().read(path,**kw)
+                if path.endswith('/instruments'):
+                    result['body']['results'] += [
+                        dict(instrumentId=self.instrument_id,symbol='MOG.A',displayName='Moog Inc',type='Stocks',exchangeId=4),
+                        dict(instrumentId=9630,symbol='MOG.B',displayName='Moog Inc',type='Stocks',exchangeId=4),
+                    ]
+                return result
+        broker=AliasBroker()
+        recorded_keys=[]
+        identity_pairs=[]
+        def history(ticker):
+            recorded_keys.append(ticker)
+            return dict(name='Moog Inc',calendar='XNYS',major_currency='USD',price_unit='USD')
+        def identity(**kw):
+            identity_pairs.append((kw['yahoo_ticker'],kw['etoro_ticker']))
+            return dict(status='PASS')
+        sources=Sources(history,lambda ticker:dict(atr14=2),identity,broker)
+        contexts=sources.contexts(['AAA','MOG-A'],'test')
+        self.assertEqual(broker.calls[0][1]['query']['symbols'],'AAA,MOG.A')
+        self.assertEqual(recorded_keys,['AAA','MOG-A'])
+        self.assertEqual(identity_pairs,[('AAA','AAA'),('MOG-A','MOG.A')])
+        self.assertEqual(contexts['contexts']['MOG-A']['metadata']['instrumentId'],9620)
+        with self.assertRaisesRegex(Pending,'INSTRUMENT_METADATA_MISSING_OR_AMBIGUOUS:MOG-B'):
+            sources.contexts(['MOG-B'],'test')
+        broker.instrument_id=999
+        with self.assertRaisesRegex(Pending,'INSTRUMENT_IDENTITY_NOT_VERIFIED:MOG-A'):
+            sources.contexts(['MOG-A'],'test')
     def test_unknown_currency_is_not_inferred_from_ticker(self):
         broker=Broker();history=lambda ticker:dict(name='Synthetic Corp',calendar='XPAR',major_currency='EUR',price_unit='EUR')
         sources=Sources(history,lambda ticker:dict(atr14=2),lambda **kw:dict(status='PASS'),broker)
