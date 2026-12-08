@@ -1,6 +1,6 @@
 # =============================================================================
 #  Yahoo Finance Storico - server MCP per il progetto "Trading eToro"
-#  Versione 1.7.71 - SOLA LETTURA
+#  Versione 1.7.72 - SOLA LETTURA
 #  25/10/2026: cache prezzi persistente e preraccolta tecnica tramite /warm.
 #  Sprint2: shortlist globale asincrona, protocollo adattivo e master r8.
 #  18/10/2026: policy condivisa e manifest reale di codice/mappe/dipendenze.
@@ -55,6 +55,8 @@ from learning_sources import Sources as LearningSources
 from archive_runtime import runtime as archive_runtime
 from archive_client import io_metrics
 from adaptive_method import validate_state
+from etoro_close_reference import feed as broker_close_feed, FeedUnavailable
+from cycle_evidence import read_slot
 from acquire_ecb_fx import acquire as acquire_ecb_history
 from prepare_ecb_fx import target_open
 
@@ -82,7 +84,7 @@ def _ensure_archive_probe():
 # -----------------------------------------------------------------------------
 # Parametri
 # -----------------------------------------------------------------------------
-VERSION = "1.7.71"
+VERSION = "1.7.72"
 RUNTIME_MANIFEST = build_runtime_manifest()
 PRICE_CACHE_COMPAT = hashlib.sha256(json.dumps(dict(schema=1,maps=RUNTIME_MANIFEST["maps_sha256"],policy=RUNTIME_MANIFEST["policy_files"]),sort_keys=True).encode()).hexdigest()
 RISK_ENGINE_VERSION = "server-risk 1.1.0"
@@ -3400,7 +3402,7 @@ def _err(exc, source="Yahoo_Finance_Storico", code=503):
 def root():
     return jsonify({"service": "Yahoo Finance Storico", "version": VERSION,
                     "endpoints": ["/health", "/status", "/warm", "/market-data", "/indicators", "/scan",
-                                  "/risk (POST)", "/verify-identity (POST)", "/verify-identities (POST)", "/exchange-calendar", "/etf-lookthrough", "/level-b/volume", "/level-b/momentum", "/level-b/catalyst", "/level-b/attention", "/level-b/sector-rotation", "/level-b/fusion", "/level-b/verification-pack", "/mcp (POST)"]})
+                                  "/broker-close-reference", "/scan-slot-evidence", "/risk (POST)", "/verify-identity (POST)", "/verify-identities (POST)", "/exchange-calendar", "/etf-lookthrough", "/level-b/volume", "/level-b/momentum", "/level-b/catalyst", "/level-b/attention", "/level-b/sector-rotation", "/level-b/fusion", "/level-b/verification-pack", "/mcp (POST)"]})
 
 
 @app.route("/health", methods=["GET"])
@@ -3411,6 +3413,39 @@ def health():
 @app.route("/status", methods=["GET"])
 def status_api():
     return jsonify(_dispatch("get_server_status", dict(request.args)))
+
+
+def broker_close_reference(ids, expected_session):
+    if (not isinstance(expected_session, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', expected_session)
+            or not isinstance(ids, list)):
+        raise ValueError('ETORO_CLOSE_INPUT_INVALID')
+    try:
+        return dict(broker_close_feed.get(ids, expected_session), expected_session=expected_session)
+    except FeedUnavailable as exc:
+        return dict(status='UNVERIFIED', error=str(exc), retry_after_s=exc.retry_after_s,
+                    expected_session=expected_session, ticket_authorized=False)
+
+
+@app.route('/broker-close-reference', methods=['GET'])
+def broker_close_reference_api():
+    ids = request.args.get('instrument_ids', '')
+    if not re.fullmatch(r'[1-9]\d{0,14}(?:,[1-9]\d{0,14}){0,19}', ids):
+        return jsonify(error='ETORO_CLOSE_IDS_INVALID'),400
+    try:
+        out = broker_close_reference([int(i) for i in ids.split(',')], request.args.get('session'))
+        if out.get('status')=='UNVERIFIED':
+            return jsonify(out),503,{'Retry-After':str(out['retry_after_s'])}
+        return jsonify(out)
+    except ValueError:
+        return jsonify(error='ETORO_CLOSE_INPUT_INVALID'),400
+
+
+@app.route('/scan-slot-evidence', methods=['GET'])
+def scan_slot_evidence_api():
+    try:
+        return jsonify(read_slot(request.args.get('slot'),cron_collector_runtime.status(),cycle_scanner.get_archive))
+    except ValueError:
+        return jsonify(error='CYCLE_SLOT_INVALID'),400
 
 
 @app.route('/cycle-archive/<job_id>',methods=['GET'])
@@ -3688,6 +3723,15 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {
          "ticker": {"type": "string"}, "top": {"type": "integer", "default": 25}},
          "required": ["ticker"]}},
+    {"name": "get_broker_close_reference", "annotations": RO,
+     "description": "Riferimenti di chiusura giornaliera ufficiale eToro per la data richiesta. Non sono bid/ask né prezzi di valorizzazione; verifica separata del calendario obbligatoria.",
+     "inputSchema": {"type": "object", "properties": {
+         "instrument_ids": {"type":"array","minItems":1,"maxItems":20,"items":{"type":"integer","minimum":1}},
+         "session":{"type":"string","format":"date"}}, "required":["instrument_ids","session"]}},
+    {"name": "get_scan_slot_evidence", "annotations": RO,
+     "description": "Controlla l’archivio tecnico dell’esatto slot 09:20 o 16:00 (Europe/Rome) senza avviare scansioni. Nessuna attestazione di rischio o autorizzazione ticket.",
+     "inputSchema": {"type": "object", "properties": {"slot":{"type":"string","description":"YYYY-MM-DD|HH:MM"}},
+                     "required":["slot"]}},
     {"name": "scan_cycle_candidates", "annotations": RO,
      "description": "Scansione asincrona Level A/B per ciclo: massimo 10 nuovi candidati complessivi USA/Europa prima della chat. Poll stesso job; nessun ticket automatico.",
      "inputSchema": {"type": "object", "properties": {
@@ -3723,6 +3767,10 @@ for _tool in TOOLS:
 
 
 def _dispatch_full(name, a):
+    if name == "get_broker_close_reference":
+        return broker_close_reference(a.get("instrument_ids"), a.get("session"))
+    if name == "get_scan_slot_evidence":
+        return read_slot(a.get("slot"),cron_collector_runtime.status(),cycle_scanner.get_archive)
     if name == "scan_cycle_candidates":
         state = a.get("learning_state")
         internal_states=learning_runtime.selection_states()
