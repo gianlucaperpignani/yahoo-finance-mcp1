@@ -14,7 +14,7 @@ Costruzione 2026-10-03:
 - Level B non ancora implementato.
 """
 
-UNIVERSE_VERSION = "2026-12-a-level-a-787"
+UNIVERSE_VERSION = "2026-12-b-level-a-786"
 LEVEL_A_STATUS = "VERIFICATO_ETORO_X1_DA_STRESS_TEST_YAHOO"
 LEVEL_A_TARGET_MIN = 700
 LEVEL_A_TARGET_MAX = 800
@@ -35,6 +35,7 @@ EXCLUDED_SYMBOLS = {'COIN': 'crypto-related', 'MSTR': 'crypto-related', 'NEM': '
 # Effective at the corresponding regular session. Keep historical keys distinct
 # from replacements so archived runs and explicit historical reads are unchanged.
 US_LISTING_CHANGES = {
+    'AES': ('2026-12-02', None, 'SEC NYSE Form 25 000087666126000979; issuer completion Dec 2'),
     'WBD': ('2026-10-06', None, 'SEC 2041610/000110465926113913 ex99-1'),
     'PSKY': ('2026-10-06', 'SKYD', 'SEC 2041610/000110465926113913 8-K'),
     'KVUE': ('2026-11-02', None, 'SEC 55785/000110465926120990 ex99-1'),
