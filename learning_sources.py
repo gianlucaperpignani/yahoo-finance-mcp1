@@ -21,6 +21,10 @@ from learning_costs import normalize_open
 from learning_sessions import session_plan,close_from_history
 
 FEE_URL='https://www.etoro.com/trading/fees/'
+# Broker metadata aliases are provider-specific, not alternate task keys.
+# Moog's listed Class A is MOG.A; its Class B (MOG.B) is distinct.
+# https://www.sec.gov/Archives/edgar/data/67887/000162828026075202/mog-20261003.htm
+ETORO_METADATA_ALIASES={'MOG-A': ('MOG.A', 9620)}
 
 class Pending(RuntimeError):
     def __init__(self,code,seconds=300):super().__init__(code);self.seconds=seconds
@@ -106,16 +110,20 @@ class Sources:
         if account_fingerprint(unpack(response))!=expected:raise ReadFailure('COLLECTOR_ACCOUNT_MISMATCH',permanent=True)
         return response
     def contexts(self,tickers,task):
-        response=self.client.read('/api/v2/market-data/instruments',query={'symbols':','.join(tickers),'pageSize':'100'},request_id=request_id(task+'/metadata'))
+        symbols={ticker:ETORO_METADATA_ALIASES.get(ticker,(ticker,None)) for ticker in tickers}
+        response=self.client.read('/api/v2/market-data/instruments',query={'symbols':','.join(dict.fromkeys(symbol for symbol,_ in symbols.values())),'pageSize':'100'},request_id=request_id(task+'/metadata'))
         data=unpack(response)
         if data.get('pagination',{}).get('hasNext'):raise Pending('METADATA_PAGINATION_REQUIRED',3600)
         exchanges_response=self.client.read('/api/v1/market-data/exchanges',request_id=request_id(task+'/exchanges'))
         exchanges={r['exchangeID']:r['exchangeDescription'] for r in unpack(exchanges_response).get('exchangeInfo',[])}
         out={}
-        for ticker in tickers:
-            rows=[r for r in data.get('results',[]) if r.get('symbol','').upper()==ticker and r.get('type') in {'Stocks','ETF'}]
+        for ticker,(symbol,expected_id) in symbols.items():
+            rows=[r for r in data.get('results',[]) if r.get('symbol','').upper()==symbol and r.get('type') in {'Stocks','ETF'}]
             if len(rows)!=1:raise Pending('INSTRUMENT_METADATA_MISSING_OR_AMBIGUOUS:'+ticker,86400)
-            meta=rows[0];hist=self.history(ticker);tech=self.indicators(ticker)
+            meta=rows[0]
+            if expected_id is not None and (meta.get('instrumentId')!=expected_id or meta.get('type')!='Stocks'):
+                raise Pending('INSTRUMENT_IDENTITY_NOT_VERIFIED:'+ticker,86400)
+            hist=self.history(ticker);tech=self.indicators(ticker)
             identity=self.identity(yahoo_ticker=ticker,yahoo_name=hist.get('name'),etoro_ticker=meta['symbol'],etoro_name=meta['displayName'])
             if identity.get('status')!='PASS':raise Pending('INSTRUMENT_IDENTITY_NOT_VERIFIED:'+ticker,86400)
             currency=hist.get('major_currency',hist.get('currency'));unit=hist.get('price_unit',hist.get('currency'))
