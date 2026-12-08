@@ -97,3 +97,22 @@ full-manifest validation; expose physical attempt counts and failure action.
 Release1.7.64 applies the existing BRK.B→BRK-B alias before calendar selection,
 so the share-class suffix cannot become an unknown foreign exchange. Unknown
 foreign suffixes remain unverified; no universe member or data gap is hidden.
+
+### Verifiche dati eToro (dicembre 2026)
+
+- I metadati di Moog Class A sono richiesti a eToro come `MOG.A` (ID 9620);
+  la chiave storica Yahoo rimane `MOG-A` e la verifica d'identità resta obbligatoria.
+- L'universo corrente USA esclude WBD, KVUE e TECH e sostituisce PSKY con SKYD.
+  La copertura attesa passa da 580 a 577, senza modificare gli archivi storici.
+  UTZ non era nel 580 e non viene più precaricato tra gli extra.
+- L'archivio tecnico è parziale se `scan_complete=false`, anche quando il job
+  termina o l'archivio è verificato. Il percorso `/cycle-archive/<job_id>`
+  con `archive_object_id` consente di verificare la copertura originale senza
+  rilanciare una scansione. Non attribuire un archivio a un altro slot.
+- Per una verifica in sola lettura, nell'ambiente già autenticato:
+  `python etoro_close_reference.py --session YYYY-MM-DD 4167 14356`.
+  La data deve essere quella dell'ultima seduta ordinaria conclusa secondo il
+  calendario. Il comando usa solo `closingPrices.daily`, restituisce i record
+  richiesti e nessuna credenziale, e fallisce se le date non coincidono,
+  mancano record o sono ambigui. Il riferimento di chiusura non è un bid/ask,
+  non è collegato automaticamente al motore di rischio e non autorizza ordini.
