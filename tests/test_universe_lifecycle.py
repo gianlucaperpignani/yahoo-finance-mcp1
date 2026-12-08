@@ -10,9 +10,9 @@ class UniverseLifecycleTests(unittest.TestCase):
         us = filtered_level_a("US")
         self.assertIn("PSKY", UNIVERSE_US)
         self.assertIn("WBD", UNIVERSE_US)
-        self.assertTrue({"PSKY", "WBD", "KVUE", "TECH", "UTZ"}.isdisjoint(us))
+        self.assertTrue({"PSKY", "WBD", "KVUE", "TECH", "UTZ", "AES"}.isdisjoint(us))
         self.assertEqual(us.count("SKYD"), 1)
-        self.assertEqual(universe_stats()["us"], 577)
+        self.assertEqual(universe_stats()["us"], 576)
         self.assertEqual(universe_stats()["eu"], 210)
 
     def test_retired_extra_does_not_consume_warmer_budget(self):
