@@ -49,6 +49,32 @@ def build_terms(quotes,indicators,cost_previews,as_of):
     return out
 
 
+def scanner_coverage(archive):
+    """Describe the archived source, never upgrade an incomplete scan to full."""
+    scans=archive.get('coverage')
+    if not isinstance(scans,list) or not scans or archive.get('errors')!=[]:
+        return {'complete':False,'markets':[]}
+    levels={}
+    for s in scans:
+        if not isinstance(s,dict) or s.get('level') not in {'A','B'} or s.get('market') not in {'US','EU'}:
+            return {'complete':False,'markets':[]}
+        key=(s['market'],s['level'])
+        if key in levels:return {'complete':False,'markets':[]}
+        levels[key]=s
+    markets=sorted({market for market,_ in levels})
+    complete=True
+    for m in markets:
+        a,b=levels.get((m,'A'),{}),levels.get((m,'B'),{})
+        counts=a.get('coverage')
+        if not isinstance(counts,dict):return {'complete':False,'markets':markets}
+        expected=counts.get('expected_total')
+        complete &= (type(expected) is int and expected>0
+                     and counts.get('screening_accepted')==expected
+                     and a.get('scan_complete') is True
+                     and b.get('job_status')=='COMPLETE')
+    return {'complete':bool(complete),'markets':markets}
+
+
 def update(data):
     now=stamp(data['as_of']);store=copy.deepcopy(data.get('store') or {'schema_version':1,'cohorts':[]})
     original=store.pop('store_hash',None)
@@ -81,7 +107,8 @@ def update(data):
                 method_id=candidates[0]['learning_scope']['method_id'],state='WAIT_ENTRY',
                 universe_frozen_at=archive['frozen_at'],source_reference=archive['archive_id'],
                 kind='SHADOW_SIMULATION',outcome_protocol='session-close-1.0.0',complete_universe=True,candidates=list(unique.values()),
-                raw_universe_count=len(archive.get('opportunities',[])),comparable_count=len(unique)))
+                raw_universe_count=len(archive.get('opportunities',[])),comparable_count=len(unique),
+                source_scan_coverage=scanner_coverage(archive)))
     for index,stored in enumerate(rows):
         row=copy.deepcopy(stored)
         if row['state']=='CLOSED':continue

@@ -116,3 +116,34 @@ foreign suffixes remain unverified; no universe member or data gap is hidden.
   richiesti e nessuna credenziale, e fallisce se le date non coincidono,
   mancano record o sono ambigui. Il riferimento di chiusura non è un bid/ask,
   non è collegato automaticamente al motore di rischio e non autorizza ordini.
+
+### Esperimento offline: ranking in simulazione
+
+`opportunity_cohorts.py` conserva la prova della copertura dello scanner nei
+nuovi gruppi di casi. La raccolta rimane quella esistente: prima del limite
+della shortlist si conserva il pool delle opportunità comparabili, comprese
+quelle non selezionate. Un archivio scritto correttamente ma incompleto non è
+prova di copertura. I record storici senza attestazione non vengono
+certificati retroattivamente. Non si aggiungono chiamate, schedulazioni o costi.
+
+`python shadow_ranker.py input-privato.json nuova-ricevuta.json` legge il
+`store` di coorti con hash, lo `scope` categoria|metodo, lo `state` con hash
+del profilo attivo per quello scope e `as_of` con fuso orario. Il confronto
+sperimentale usa i gruppi chiusi, non sovrapposti, con esiti verificati,
+costi inclusi e almeno due alternative comparabili. Il modello lineare ridge
+ripesa le caratteristiche già presenti, senza generare nuovi segnali.
+Allenamento e validazione hanno il minimo configurato 30/10, con separazione
+cronologica anche rispetto alla **disponibilità** degli esiti di allenamento.
+Il confronto usa gli stessi gruppi per entrambi i metodi, al netto dei costi,
+e riporta rendimento, rendimento rispetto al benchmark, drawdown e misura
+appaiata per unità di rischio.
+
+Alla revisione mensile conservare e rileggere la ricevuta privata; passarla
+come `previous` alla revisione successiva. Dopo che il test iniziale passa,
+il modello congelato può essere valutato solo su almeno 10 ulteriori coorti
+congelate **dopo** il modello. Conservare le ricevute finali, non rieseguire
+un esperimento respinto sugli stessi dati. La CLI produce una ricevuta
+compatta, non scrive sul Registro e non fa richieste a eToro; non salvare
+input o ricevute private nel repository. L'esperimento non è chiamato
+dallo scanner operativo, non cambia il ranking attivo e non autorizza ordini,
+anche se passa il confronto. Non usare dati di conto per addestrarlo.
