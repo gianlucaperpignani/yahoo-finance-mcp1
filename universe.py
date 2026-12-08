@@ -14,7 +14,7 @@ Costruzione 2026-10-03:
 - Level B non ancora implementato.
 """
 
-UNIVERSE_VERSION = "2026-10-g-level-a-790"
+UNIVERSE_VERSION = "2026-12-a-level-a-787"
 LEVEL_A_STATUS = "VERIFICATO_ETORO_X1_DA_STRESS_TEST_YAHOO"
 LEVEL_A_TARGET_MIN = 700
 LEVEL_A_TARGET_MAX = 800
@@ -32,9 +32,22 @@ LEVEL_B_STATIC_SEED = []
 
 EXCLUDED_SYMBOLS = {'COIN': 'crypto-related', 'MSTR': 'crypto-related', 'NEM': 'precious-metals/mining'}
 
+# Effective at the corresponding regular session. Keep historical keys distinct
+# from replacements so archived runs and explicit historical reads are unchanged.
+US_LISTING_CHANGES = {
+    'WBD': ('2026-10-06', None, 'SEC 2041610/000110465926113913 ex99-1'),
+    'PSKY': ('2026-10-06', 'SKYD', 'SEC 2041610/000110465926113913 8-K'),
+    'KVUE': ('2026-11-02', None, 'SEC 55785/000110465926120990 ex99-1'),
+    'UTZ': ('2026-11-20', None, 'NYSE notice 876661/000087666126000942'),
+    'TECH': ('2026-12-02', None, 'Bio-Techne 8-K 0001140361-26-046493'),
+}
+
+
 def filtered_level_a(market):
     src = UNIVERSE_US if str(market).upper() == "US" else UNIVERSE_EU
-    return [t for t in src if t not in EXCLUDED_SYMBOLS]
+    if src is UNIVERSE_US:
+        src = [US_LISTING_CHANGES[t][1] if t in US_LISTING_CHANGES else t for t in src]
+    return [t for t in dict.fromkeys(src) if t and t not in EXCLUDED_SYMBOLS]
 
 def universe_stats():
     us = filtered_level_a("US")
