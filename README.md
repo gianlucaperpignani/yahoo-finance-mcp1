@@ -116,3 +116,27 @@ foreign suffixes remain unverified; no universe member or data gap is hidden.
   richiesti e nessuna credenziale, e fallisce se le date non coincidono,
   mancano record o sono ambigui. Il riferimento di chiusura non è un bid/ask,
   non è collegato automaticamente al motore di rischio e non autorizza ordini.
+
+### Recupero dati senza riavviare lo scanner
+
+- `GET /broker-close-reference?session=YYYY-MM-DD&instrument_ids=<ID>,<ID>`
+  (MCP: `get_broker_close_reference`) legge la fonte ufficiale eToro con
+  l'autenticazione già configurata, proietta soltanto gli ID richiesti e conserva
+  data e hash della risposta. Una lettura condivisa ogni 5 minuti per processo,
+  con attesa esplicita sul 429. Nessun prezzo scaduto è usato dopo un errore.
+  Il chiamante attesta con il calendario la seduta attesa e usa soltanto
+  `MATCHED` come prova di **chiusura**, mai come bid/ask, quota corrente o prezzo
+  contabile. Non inserire questa risposta nell'envelope `etoro_rates`; se la
+  pipeline non accetta un riferimento di chiusura separato, tenere il blocco.
+- `GET /scan-slot-evidence?slot=YYYY-MM-DD%7CHH:MM`
+  (MCP: `get_scan_slot_evidence`) riapre il più recente archivio tecnico
+  verificato soltanto se corrisponde esattamente allo slot richiesto e al suo
+  intervallo di acquisizione. Il percorso dell'archivio compatto resta quello
+  verificato. `PARTIAL` conserva la copertura, non diventa `COMPLETE` e
+  non attesta rischio, scrittura sul Registro o autorizzazione di ticket.
+- In caso di errore dello scanner separare riesame del portafoglio, candidati
+  conclusi e candidati sospesi. Un dato essenziale mancante resta bloccante per
+  la decisione che ne dipende, senza retrodatare le fonti o le ricevute.
+
+L'universo USA corrente scende a 576 dalla nuova versione: AES ha cessato
+le negoziazioni il 2 dicembre 2026. Non si riscrivono i denominatori storici.
