@@ -27,9 +27,11 @@ def due(now):
 class Collector:
     def __init__(self,factory=ArchiveClient.from_env,clock=None):
         self.factory=factory;self.clock=clock or (lambda:datetime.now(ZoneInfo('Europe/Rome')))
-        self.lock=threading.Lock();self.busy=False;self.attempted={};self.info=dict(version=VERSION,state='IDLE',technical_only=True,account_collected=False)
+        self.lock=threading.Lock();self.busy=False;self.attempted={};self.finished_slots={};self.info=dict(version=VERSION,state='IDLE',technical_only=True,account_collected=False)
     def status(self):
         with self.lock:return dict(copy.deepcopy(self.info),configured=configuration_status()['configured'],slots=list(SLOTS))
+    def archived_slot(self,key):
+        with self.lock:return copy.deepcopy(self.finished_slots.get(key))
     def tick(self,scan):
         if not configuration_status()['configured']:return
         with self.lock:self.info['last_warm_call']=self.clock().isoformat()
@@ -61,6 +63,9 @@ class Collector:
                         with self.lock:
                             self.attempted[key]=time.monotonic()+86400
                             self.info.update(state='ARCHIVED',error=None,archive_object_id=receipt['object_id'],scan_complete=result.get('scan_complete'),returned=result.get('returned'),ticket_authorized=False)
+                            self.finished_slots[key]=dict(slot=key,state='ARCHIVED',job_id=result.get('job_id'),archive_object_id=receipt['object_id'],scan_complete=result.get('scan_complete'))
+                            for previous in sorted(self.finished_slots)[:-4]:
+                                self.finished_slots.pop(previous)
                         return
                 elif result.get('job_status')=='ERROR':raise ArchiveError('CRON_SCANNER_JOB_FAILED')
                 time.sleep(30)
@@ -77,7 +82,7 @@ runtime=Collector()
 
 
 def _after_fork():
-    runtime.lock=threading.Lock();runtime.busy=False;runtime.attempted={}
+    runtime.lock=threading.Lock();runtime.busy=False;runtime.attempted={};runtime.finished_slots={}
     runtime.info=dict(version=VERSION,state='IDLE',technical_only=True,account_collected=False)
 
 import os

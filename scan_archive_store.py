@@ -32,8 +32,9 @@ def put(job_id, artifact, client=None):
     return (client or ArchiveClient.from_env()).put('SCAN_ARCHIVE', run, wrapper)
 
 
-def get(job_id, object_id, client=None):
-    if not re.fullmatch(r'cycle-\d+', job_id) or not re.fullmatch(r'[0-9a-f]{64}', object_id or ''):
+def read_reference(object_id, client=None, *, expected_job=None):
+    """Resolve a signed scanner object, exposing neither other kinds nor a guessed job."""
+    if not re.fullmatch(r'[0-9a-f]{64}', object_id or ''):
         raise ArchiveError('SCAN_ARCHIVE_REFERENCE_INVALID')
     if not RECOVERY_SLOTS.acquire(blocking=False):
         raise ArchiveError('SCAN_ARCHIVE_RECOVERY_BUSY')
@@ -46,6 +47,15 @@ def get(job_id, object_id, client=None):
     # route must never retrieve RISK_BUNDLE, COHORT_STORE or other private kinds.
     run = wrapper.get('cycle_id', '')
     expected = text_digest('SCAN_ARCHIVE\n'+run+'\n'+result['payload_sha256'])
-    if expected != object_id or wrapper.get('kind') != 'SCAN_ARCHIVE' or wrapper.get('job_id') != job_id:
+    job = wrapper.get('job_id')
+    if (expected != object_id or wrapper.get('kind') != 'SCAN_ARCHIVE'
+            or not isinstance(job, str) or not re.fullmatch(r'cycle-\d{1,24}', job)
+            or (expected_job is not None and job != expected_job)):
         raise ArchiveError('SCAN_ARCHIVE_NAMESPACE_MISMATCH')
-    return validate(wrapper.get('archive'))
+    return job, validate(wrapper.get('archive'))
+
+
+def get(job_id, object_id, client=None):
+    if not isinstance(job_id, str) or not re.fullmatch(r'cycle-\d{1,24}', job_id):
+        raise ArchiveError('SCAN_ARCHIVE_REFERENCE_INVALID')
+    return read_reference(object_id, client, expected_job=job_id)[1]

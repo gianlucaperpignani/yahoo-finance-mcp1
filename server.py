@@ -1,6 +1,6 @@
 # =============================================================================
 #  Yahoo Finance Storico - server MCP per il progetto "Trading eToro"
-#  Versione 1.7.72 - SOLA LETTURA
+#  Versione 1.7.73 - SOLA LETTURA
 #  25/10/2026: cache prezzi persistente e preraccolta tecnica tramite /warm.
 #  Sprint2: shortlist globale asincrona, protocollo adattivo e master r8.
 #  18/10/2026: policy condivisa e manifest reale di codice/mappe/dipendenze.
@@ -56,7 +56,7 @@ from archive_runtime import runtime as archive_runtime
 from archive_client import io_metrics
 from adaptive_method import validate_state
 from etoro_close_reference import feed as broker_close_feed, FeedUnavailable
-from cycle_evidence import read_slot
+from cycle_evidence import RecentArchiveReference, read_slot
 from acquire_ecb_fx import acquire as acquire_ecb_history
 from prepare_ecb_fx import target_open
 
@@ -84,7 +84,7 @@ def _ensure_archive_probe():
 # -----------------------------------------------------------------------------
 # Parametri
 # -----------------------------------------------------------------------------
-VERSION = "1.7.72"
+VERSION = "1.7.73"
 RUNTIME_MANIFEST = build_runtime_manifest()
 PRICE_CACHE_COMPAT = hashlib.sha256(json.dumps(dict(schema=1,maps=RUNTIME_MANIFEST["maps_sha256"],policy=RUNTIME_MANIFEST["policy_files"]),sort_keys=True).encode()).hexdigest()
 RISK_ENGINE_VERSION = "server-risk 1.1.0"
@@ -3440,10 +3440,20 @@ def broker_close_reference_api():
         return jsonify(error='ETORO_CLOSE_INPUT_INVALID'),400
 
 
+recent_scan_reference = RecentArchiveReference()
+
+
+def scan_slot_evidence(slot):
+    status = cron_collector_runtime.archived_slot(slot) if isinstance(slot, str) else None
+    status = status or cron_collector_runtime.status()
+    return read_slot(slot, status, cycle_scanner.get_archive,
+                     recover=recent_scan_reference.lookup)
+
+
 @app.route('/scan-slot-evidence', methods=['GET'])
 def scan_slot_evidence_api():
     try:
-        return jsonify(read_slot(request.args.get('slot'),cron_collector_runtime.status(),cycle_scanner.get_archive))
+        return jsonify(scan_slot_evidence(request.args.get('slot')))
     except ValueError:
         return jsonify(error='CYCLE_SLOT_INVALID'),400
 
@@ -3770,7 +3780,7 @@ def _dispatch_full(name, a):
     if name == "get_broker_close_reference":
         return broker_close_reference(a.get("instrument_ids"), a.get("session"))
     if name == "get_scan_slot_evidence":
-        return read_slot(a.get("slot"),cron_collector_runtime.status(),cycle_scanner.get_archive)
+        return scan_slot_evidence(a.get("slot"))
     if name == "scan_cycle_candidates":
         state = a.get("learning_state")
         internal_states=learning_runtime.selection_states()
