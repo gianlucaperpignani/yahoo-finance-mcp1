@@ -134,6 +134,14 @@ foreign suffixes remain unverified; no universe member or data gap is hidden.
   intervallo di acquisizione. Il percorso dell'archivio compatto resta quello
   verificato. `PARTIAL` conserva la copertura, non diventa `COMPLETE` e
   non attesta rischio, scrittura sul Registro o autorizzazione di ticket.
+- Il campo `diagnostics` degli archivi nuovi riporta, separati per fase,
+  copertura delle antenne, candidati di fusione, veti non mutuamente esclusivi
+  e scarti della selezione. Negli archivi precedenti il campo può essere nullo:
+  non significa zero scarti. Il confronto tecnico per settore esteso o notizie
+  non confermate usa soltanto candidati già rilevati sia dal radar volume sia
+  da momentum, esclude il prezzo esteso e i dati tecnici segnalati come non
+  correnti, e mostra al massimo tre esempi. Non modifica shortlist, controlli
+  del Mandato o autorizzazioni e non ripete la scansione.
 - In caso di errore dello scanner separare riesame del portafoglio, candidati
   conclusi e candidati sospesi. Un dato essenziale mancante resta bloccante per
   la decisione che ne dipende, senza retrodatare le fonti o le ricevute.
