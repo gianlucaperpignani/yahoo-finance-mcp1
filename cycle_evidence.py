@@ -130,6 +130,7 @@ def read_slot(slot, cron, get_archive, recover=None):
         return {**common, 'status':'ARCHIVE_READ_FAILED'}
     return {**common, 'status':'COMPLETE' if complete else 'PARTIAL',
             'scan_complete':complete, 'coverage':deepcopy(scans), 'technical_error_count':len(errors),
+            'diagnostics':deepcopy(artifact.get('diagnostics')),
             'archive_id':archived_hash, 'archive_frozen_at':artifact.get('frozen_at'),
             'job_id':job, 'archive_object_id':object_id,
             'reference_source':'DURABLE_RECENT_ARCHIVE' if recovered else 'COLLECTOR_SLOT',

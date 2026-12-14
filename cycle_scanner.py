@@ -86,13 +86,25 @@ def run(markets,profile,pending,scan_a,scan_b,clock=time.monotonic,wait=time.sle
         if result.get("job_status")!="COMPLETE": errors.append(dict(level="B",market=market,reason=result.get("reason") or "TIME_BUDGET"))
         else: candidates.extend(copy.deepcopy(result.get("shortlist",[])))
     selection=select(dict(candidates=candidates,active_profile=profile,profile_scope=profile_scope,pending_keys=pending,learning_states=learning_states,_internal=True))
-    artifact=dict(schema_version=1,frozen_at=datetime.now(timezone.utc).isoformat(),opportunities=selection.pop('_all_rows'),coverage=scans,errors=errors)
+    diagnostics = {
+        "fusion_by_market": {
+            market: {**(copy.deepcopy(result.get("diagnostics")) or {}),
+                     "antenna_coverage": copy.deepcopy(result.get("coverage"))}
+            for market, result in fusion.items() if result.get("job_status") == "COMPLETE"
+        },
+        "selection": {"shortlist": len(selection["shortlist"]),
+                      "deferred": len(selection["deferred_keys"]),
+                      "excluded_rows_by_reason": selection["excluded_rows_by_reason"],
+                      "identity_conflicts": len(selection["identity_conflicts"]),
+                      "invalid_rows": len(selection["invalid_rows"])}
+    }
+    artifact=dict(schema_version=1, diagnostics=diagnostics, frozen_at=datetime.now(timezone.utc).isoformat(),opportunities=selection.pop('_all_rows'),coverage=scans,errors=errors)
     artifact['archive_id']=digest(artifact)
     if archive_sink:archive_sink(artifact)
     # Deferred candidates remain server-side. Only bounded keys return to chat.
     complete = not errors and all(s.get("scan_complete") is True for s in scans if s["level"] == "A")
     return dict(version="1.1.0",shortlist=selection["shortlist"],returned=len(selection["shortlist"]),
-                global_budget=selection["budget"],union_count=selection["union_count"],
+                diagnostics=diagnostics,global_budget=selection["budget"],union_count=selection["union_count"],
                 deferred_count=len(selection["deferred_keys"]),identity_conflicts=selection["identity_conflicts"],
                 invalid_candidates=selection['invalid_rows'],
                 coverage=scans,errors=errors,scan_complete=complete,technical_jobs_finished=not errors,

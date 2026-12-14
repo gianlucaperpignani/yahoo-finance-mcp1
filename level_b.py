@@ -1669,6 +1669,48 @@ def _fusion_sector_key(value: Any, market: str) -> Optional[str]:
     return None
 
 
+_FUSION_VETOES = frozenset({
+    "ESTESO_NO_CHASE", "SECTOR_ESTESO_NO_CHASE",
+    "CATALYST_WATCH_ONLY", "ATTENTION_WATCH_ONLY",
+})
+
+
+def fusion_diagnostics(rows, returned):
+    """Bounded, counterfactual only: never feeds selection or risk checks."""
+    vetoes = dict.fromkeys(sorted(_FUSION_VETOES), 0)
+    shadow = {"sector_only": 0, "unconfirmed_news_only": 0}
+    samples = []
+    for row in rows:
+        penalties = {p["code"] for p in row["penalties"]}
+        veto = penalties & _FUSION_VETOES
+        for code in veto:
+            vetoes[code] += 1
+        features = row["ranking_features"]
+        if (row["actionability"] == "FUSION_CANDIDATE"
+                or "TECH_DATA_NOT_CURRENT" in penalties
+                or not all((features.get(k) or 0) > 0 for k in ("A1_VOLUME", "A2_TECHNICAL"))):
+            continue
+        if veto == {"SECTOR_ESTESO_NO_CHASE"}:
+            scenario = "sector_only"
+        elif veto and veto <= {"CATALYST_WATCH_ONLY", "ATTENTION_WATCH_ONLY"}:
+            scenario = "unconfirmed_news_only"
+        else:
+            continue
+        shadow[scenario] += 1
+        # No contribution from attention or unconfirmed news in the sample.
+        technical_score = round((features["A1_VOLUME"] + features["A2_TECHNICAL"]) / 2, 1)
+        samples.append({"ticker": row["ticker"], "scenario": scenario,
+                        "technical_score": technical_score})
+    samples.sort(key=lambda r: (-r["technical_score"], r["ticker"]))
+    return {"union": len(rows),
+            "actionable": sum(r["actionability"] == "FUSION_CANDIDATE" for r in rows),
+            "watch_only": sum(r["actionability"] == "WATCH_ONLY" for r in rows),
+            "no_chase": sum(r["actionability"] == "NO_CHASE" for r in rows),
+            "shortlist": returned, "veto_counts_nonexclusive": vetoes,
+            "shadow_technical_only": shadow, "shadow_examples": samples[:3],
+            "shadow_order_eligible": False}
+
+
 def fuse_level_b_results(*, market: str, a1: Dict[str, Any], a2: Dict[str, Any], a3: Dict[str, Any],
                          a4: Dict[str, Any], a5: Dict[str, Any], max_results: int = 10,
                          sector_lookup: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None) -> Dict[str, Any]:
@@ -1786,6 +1828,7 @@ def fuse_level_b_results(*, market: str, a1: Dict[str, Any], a2: Dict[str, Any],
             "no_chase_count":len(no_chase),"sector_lookup_attempted":sector_lookup_attempted,
             "sector_lookup_resolved":sector_lookup_resolved,"returned":len(shortlist),"shortlist":shortlist,
             "watchlist":watch[:lim],"no_chase":no_chase[:lim],
+            "diagnostics":fusion_diagnostics(rows, len(shortlist)),
             "limitations":["A5 contributes zero points only when candidate sector remains unresolved after lightweight candidate-only sector enrichment; unknown sector is not treated as positive evidence",
                            "WATCH_ONLY and NO_CHASE are kept outside the verification shortlist to avoid wasting downstream eToro/Yahoo checks",
                            "eToro X1 eligibility, live spread/liquidity and final Yahoo drilldown are not yet verified by this fusion stage",

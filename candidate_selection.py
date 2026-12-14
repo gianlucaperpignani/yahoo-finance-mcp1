@@ -27,6 +27,7 @@ def select(data):
     if type(limit) is not int or not 0 <= limit <= CONFIG["max_chat_candidates"]:
         raise ValueError("GLOBAL_BUDGET_INVALID")
     pool, conflicts, excluded, invalid = {}, [], [], []
+    excluded_rows_by_reason = {"ESTESO": 0, "NO_CHASE": 0, "WATCH_ONLY": 0}
     for ordinal, row in enumerate(data.get("candidates", [])):
         if not isinstance(row,dict):
             invalid.append(dict(ordinal=ordinal,reason='CANDIDATE_NOT_OBJECT'));continue
@@ -36,6 +37,9 @@ def select(data):
             invalid.append(dict(ordinal=ordinal,reason='CANDIDATE_KEY_REQUIRED'));continue
         key = key.upper().strip()
         if row.get("extended") or row.get("setup") == "ESTESO" or row.get("actionability") in {"NO_CHASE", "WATCH_ONLY"}:
+            action = row.get("actionability")
+            reason = action if action in ("NO_CHASE", "WATCH_ONLY") else "ESTESO"
+            excluded_rows_by_reason[reason] += 1
             excluded.append(key); continue
         row_scope=row.get('learning_scope') or {k:row.get(k) for k in ('category','method_id')}
         states=data.get('learning_states') or {}
@@ -72,7 +76,7 @@ def select(data):
     out=dict(version="1.1.0", active_profile=profile, budget=limit,
                 shortlist=rows[:limit], deferred_keys=[r["key"] for r in rows[limit:]],
                 identity_conflicts=sorted(set(conflicts)), excluded_keys=sorted(set(excluded)),
-                invalid_rows=invalid,
+                invalid_rows=invalid, excluded_rows_by_reason=excluded_rows_by_reason,
                 monitor_positions=data.get("monitor_positions", []), union_count=len(pool),
                 ticket_authorized=False, identity_gate_required=True)
     if data.get('_internal') is True:out['_all_rows']=rows
